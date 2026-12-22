@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/icon.png" type="image/png">
+<title>شاشة الكمبيوتر</title>
+<style>
+  body{margin:0;background:#0f1115;color:#eee;font-family:system-ui,sans-serif}
+  header{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px;background:#171a21;position:sticky;top:0;z-index:2}
+  a{color:#8ab4ff;text-decoration:none}
+  img{width:100%;display:block}
+  label{font-size:13px;color:#aaa}
+  #mons,#spd{display:flex;gap:6px;flex-wrap:wrap}
+  #mons button,#spd button{background:#232837;color:#cfd5e4;border:1px solid #2f3648;border-radius:8px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}
+  #mons button.on,#spd button.on{background:#5b7cfa;border-color:#5b7cfa;color:#fff}
+  #st{font-size:12px;color:#8a91a5}
+  #pauseBar{display:none;align-items:center;justify-content:center;gap:12px;padding:12px 16px;background:#2a1f16;border-bottom:1px solid #5a3c22;color:#ffd8a8;font-size:14px;text-align:center}
+  #pauseBar.show{display:flex;flex-wrap:wrap}
+  #resumeBtn{background:#5b7cfa;color:#fff;border:0;border-radius:8px;padding:7px 14px;font:inherit;font-weight:600;cursor:pointer}
+</style>
+</head>
+<body>
+<header><a href="/app">→ رجوع للشات</a>
+  <div id="mons" hidden></div>
+  <div id="spd"></div>
+  <span id="st"></span>
+  <label style="margin-inline-start:auto"><input type="checkbox" id="tap"> الضغط على الصورة = ضغطة ماوس</label></header>
+<div id="pauseBar"><span>تم إيقاف البث مؤقتاً لتوفير الإنترنت بعد 60 ثانية من الخمول</span><button id="resumeBtn" onclick="resumeStream()">استئناف العرض</button></div>
+<img id="s" alt="">
+<script>
+const T = localStorage.getItem('agT') || '';
+const img = document.getElementById('s'), monsBox = document.getElementById('mons'), spdBox = document.getElementById('spd'), st = document.getElementById('st'), pauseBar = document.getElementById('pauseBar');
+const PRESETS = {
+  eco: {ms: 1500, w: 1024, q: 42, label: 'توفير نت'},
+  normal: {ms: 1000, w: 1280, q: 50, label: 'عادي'},
+  fast: {ms: 500, w: 1280, q: 50, label: 'سريع'}
+};
+let spd = localStorage.getItem('agScrSpd') || 'normal';
+if (!PRESETS[spd]) spd = 'normal';
+let mon = parseInt(localStorage.getItem('agMon') ?? '-2', 10), hash = '', timer = 0, lastMons = '';
+if (isNaN(mon)) mon = -2;
+let lastAct = Date.now(), paused = false;
+
+function drawSpd(){
+  spdBox.innerHTML = '';
+  for (const [k, p] of Object.entries(PRESETS)) {
+    const b = document.createElement('button');
+    b.textContent = p.label; b.className = k === spd ? 'on' : '';
+    b.onclick = () => { spd = k; localStorage.setItem('agScrSpd', k); hash = ''; drawSpd(); resumeStream(); };
+    spdBox.append(b);
+  }
+}
+function touchAct(){ lastAct = Date.now(); }
+['click', 'touchstart', 'scroll', 'keydown'].forEach(ev => window.addEventListener(ev, touchAct, {passive: true}));
+function resumeStream(){ paused = false; lastAct = Date.now(); pauseBar.classList.remove('show'); tick(); }
+
+function drawMons(list){
+  const key = JSON.stringify(list) + '|' + mon;
+  if (key === lastMons) return; lastMons = key;
+  monsBox.hidden = list.length < 2; monsBox.innerHTML = '';
+  if (list.length < 2) return;
+  const add = (m, text) => { const b = document.createElement('button'); b.textContent = text; b.className = m === mon ? 'on' : '';
+    b.onclick = () => { mon = m; localStorage.setItem('agMon', String(m)); hash = ''; lastMons = ''; drawMons(list); tick(); }; monsBox.append(b); };
+  list.forEach((r, i) => add(i, 'شاشة ' + (i + 1) + (r.p ? ' ★' : '')));
+  add(-1, 'الكل');
+}
+
+async function tick(){
+  clearTimeout(timer);
+  if (paused) return;
+  if (Date.now() - lastAct >= 60000) {
+    paused = true; pauseBar.classList.add('show'); st.textContent = ''; return;
+  }
+  if (document.hidden) { timer = setTimeout(tick, 1000); return; }
+  const p = PRESETS[spd];
+  let wait = p.ms;
+  try {
+    const r = await fetch('/screen.jpg?m=' + mon + '&h=' + hash + '&w=' + p.w + '&q=' + p.q + '&_=' + Date.now(), {headers: {'X-Token': T}, cache: 'no-store'});
+    if (r.status === 403) {
+      location.href = '/app'; return;
+    }
+    const used = parseInt(r.headers.get('X-Mon') || '-1', 10);
+    if (!isNaN(used) && used !== mon && mon !== -1) mon = used;
+    drawMons(JSON.parse(r.headers.get('X-Mons') || '[]'));
+    if (r.status === 200) {
+      const url = URL.createObjectURL(await r.blob()), old = img.src;
+      img.onload = () => { if (old.startsWith('blob:')) URL.revokeObjectURL(old); };
+      img.src = url; hash = r.headers.get('X-Hash') || '';
+    } else wait = Math.max(1200, p.ms);  // 204: nothing changed on the screen
+    st.textContent = '';
+  } catch (e) { wait = 1500; st.textContent = 'بيعيد الاتصال…'; }
+  if (!paused) timer = setTimeout(tick, wait);
+}
+
+img.onclick = e => {
+  if (!tap.checked) return;
+  const r = img.getBoundingClientRect();
+  fetch('/click', {method:'POST', headers:{'X-Token':T},
+    body: JSON.stringify({m: mon, x:(e.clientX-r.left)/r.width, y:(e.clientY-r.top)/r.height})}).then(() => { hash = ''; setTimeout(tick, 150); });
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!paused) { lastAct = Date.now(); tick(); } } });
+drawSpd();
+tick();
+</script>
+</body>
+</html>

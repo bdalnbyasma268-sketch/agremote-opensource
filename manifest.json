@@ -1,0 +1,11 @@
+{
+  "name": "AgRemote",
+  "short_name": "Antigravity",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [{"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]
+}

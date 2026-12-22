@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+config.json
+link.txt
+*.exe
+*.deb
+*.zip
+*.tar.gz
+.DS_Store
